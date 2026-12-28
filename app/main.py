@@ -14,7 +14,7 @@ import time
 import machine
 import network
 
-from config import LED, Config
+from app.config import LED, Config
 
 
 def run_ota_boot() -> None:
@@ -69,7 +69,7 @@ def run_ota_boot() -> None:
 		if wlan.isconnected():
 			print('OTA:CONNECTED')
 			Config.wlan = wlan  # Hand off active interface to Config
-			import ota
+			import app.ota as ota
 
 			if ota.check_and_update():
 				# Files were updated
@@ -106,4 +106,4 @@ run_ota_boot()
 
 
 # Hand over control to the main application (runs asyncio.run() on import)
-import app  # noqa: E402, F401
+import app.app as app  # noqa: E402, F401

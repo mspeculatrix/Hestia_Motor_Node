@@ -15,11 +15,9 @@ FILES: list[str] = [
 	'config.py',
 	'encoders.py',
 	'app.py',
-	'ws_server.py',
 	'sensors.py',
 	'L298_motor_controller.py',
 	'ota.py',
-	'ssd1306.py',
 ]
 manifest: dict[str, str] = {
 	f: hashlib.sha256(pathlib.Path(f).read_bytes()).hexdigest()

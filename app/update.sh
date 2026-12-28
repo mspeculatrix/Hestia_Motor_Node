@@ -8,7 +8,7 @@ set -euo pipefail  # Exit immediately on any error or unset variable
 SOURCE_DIR="."
 TARGET_USER="smd"
 TARGET_HOST="localhost"
-TARGET_DIR="/Users/smd/Dev/PROJECTS/HESTIA/HESTIA_WEBSERVER/public_html/firmware"
+TARGET_DIR="/Users/smd/Dev/PROJECTS/HESTIA/HESTIA_C2/WEBSERVER/dist/public_html/firmware/motor"
 TARGET_KEY="${HOME}/.ssh/ssh-key"
 
 # Regenerate manifest.json

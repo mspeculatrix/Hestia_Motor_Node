@@ -6,7 +6,6 @@ For a 2-motor robot using an L298-based motor controller board.
 Runs a WebSocket server for remote communication.
 """
 
-import json
 import random
 import sys
 
@@ -16,14 +15,13 @@ import uselect
 
 # ADC needed only if using analogue sensors.
 # I2C needed only if using OLED panel or other I2C device.
-from machine import I2C, UART, Pin
+from machine import UART, Pin
 from micropython import const
 
-from config import LED, Config
-from encoders import MotionCounters
-from L298_motor_driver import Direction, L298MotorDriver, Side
-from sensors import Sensors
-from ssd1306 import SSD1306
+from app.config import LED, Config
+from app.encoders import MotionCounters
+from app.L298_motor_driver import Direction, L298MotorDriver, Side
+from app.sensors import Sensors
 
 # ==============================================================================
 # TYPE CHECKING GUARD (Static Analysis vs Embedded Runtime)
@@ -37,11 +35,8 @@ try:
 	from typing import TYPE_CHECKING
 except ImportError:
 	TYPE_CHECKING = False
-
 if TYPE_CHECKING:
 	from typing import Any, Optional
-
-from ws_server import WebSocketServer
 
 # ==============================================================================
 # GLOBALS
@@ -71,14 +66,6 @@ GPIO: list[Pin] = [
 
 enc_count_L: int = 0
 enc_count_R: int = 0
-
-# Initialize WebSocket server with credentials and port.
-# We'll assign callback functions later.
-ws_svr = WebSocketServer(
-	port=8080,
-	ssid=Config.WIFI_SSID,
-	password=Config.WIFI_PASS,
-)
 
 # Initialize messaging UART, which will be the main communication channel with
 # a controller SBC/MCU on the robot.
@@ -122,15 +109,6 @@ sensors: Sensors = Sensors(
 )
 # ----- end of sensor-related block  -------------------------------------------
 
-###   OLED DISPLAY
-oled_i2c = I2C(
-	Config.OLED_I2C_PORT,
-	scl=Config.OLED_I2C_SCL,
-	sda=Config.OLED_I2C_SDA,
-	freq=Config.OLED_I2C_FREQ,
-)
-# Create display instance
-display: SSD1306 = SSD1306(oled_i2c, Config.SSD1306_I2C_ADDR)
 # Assign certain message types to specific lines
 DISP_CMD_LN: int = const(2)
 DISP_STAT_LN: int = const(5)
@@ -159,36 +137,35 @@ async def execute_action(
 	prev_speed: int = MOTORCTRL._speed_state
 
 	msg: dict[str, str] = {'type': 'ACT', 'result': 'OK'}
-	action: str = ''
+	# action: str = ''
 	# Example decision tree
 	if left and right:
 		# Both triggered: Head-on collision risk
 		await avoidance_manoeuvre('rev_random')
-		action = 'AVD_RND'
+		# action = 'AVD_RND'
 		msg['sensors'] = 'L:R'
 
 	elif left:
 		# Only left triggered -> Obstacle on left, veer/turn right
 		await avoidance_manoeuvre('rev_left')
-		action = 'AVD_LEFT'
+		# action = 'AVD_LEFT'
 		msg['sensors'] = 'L'
 
 	elif right:
 		# Only right triggered -> Obstacle on right, veer/turn left
 		await avoidance_manoeuvre('rev_right')
-		action = 'AVD_RIGHT'
+		# action = 'AVD_RIGHT'
 		msg['sensors'] = 'R'
 
 	elif analogue:
 		await avoidance_manoeuvre('rev_random')
-		action = 'AVD_RND'
+		# action = 'AVD_RND'
 		msg['sensors'] = 'A'
 
 	# Resume previous motion after manoeuvre
 	MOTORCTRL.set_direction(prev_direction)
 	MOTORCTRL.set_speed(prev_speed)
 
-	display.printstr_double(0, 0, action)
 	await send_msg_dict(msg, SERIAL_MSG | WS_MSG)
 
 
@@ -251,11 +228,6 @@ async def send_msg_dict(
 		for key in msgd:
 			msg: str = f'{key}:{msgd[key]}'
 			await send_cli_msg(msg)
-	if format & WS_MSG:
-		if writer is not None:  # respond to specific WS client
-			await ws_svr.send(writer, json.dumps(msgd))
-		else:
-			await ws_svr.broadcast(msgd)
 
 
 def send_uart_msg(msg: str) -> None:
@@ -424,14 +396,12 @@ async def handle_incoming_message(
 
 	elif cmd_str == 'STATUS':
 		response['type'] = 'STAT'
-		response['clients'] = len(ws_svr.clients)
 		response['ota'] = Config.ota_status
 		response['a_count'], response['b_count'] = counters.stored_counts()
 		response['result'] = 'OK'
 
 	elif cmd_str == 'IP':
 		response['type'] = 'CFG'
-		response['msg'] = f'{ws_svr.ip}'
 		response['result'] = 'OK'
 
 	else:
@@ -444,8 +414,6 @@ async def handle_incoming_message(
 		await send_msg_dict(response, SERIAL_MSG)
 	elif source == Config.MSG_SRC_WS:
 		await send_msg_dict(response, WS_MSG, writer)
-
-	display.println(DISP_CMD_LN, cmd_str)
 
 
 # ==============================================================================
@@ -556,10 +524,6 @@ async def main() -> None:
 	inside the primary uasyncio event loop.
 	"""
 
-	# Assign message callbacks
-	ws_svr.on_message = handle_incoming_message
-	ws_svr.prt_msg = ws_msg_print
-
 	# Set up GPIOs
 	LED.off()
 	# Set GPIOs as inputs with pullups (effectively tristate)
@@ -567,9 +531,6 @@ async def main() -> None:
 		gp.init(mode=Pin.IN, pull=Pin.PULL_UP)
 
 	await send_cli_msg('SYS:RUNNING')
-
-	display.clear()
-	display.show()
 
 	MOTORCTRL.stop()
 	# Set default calibration
@@ -579,24 +540,11 @@ async def main() -> None:
 	sensors.set_analogue_trigger(0, 10)  # just an example
 
 	# Run WebSocket server and wifi manager concurrently with the CLI task
-	asyncio.create_task(ws_svr.start())
 	asyncio.create_task(cli_task())
 	asyncio.create_task(uart_cli_task())
 	asyncio.create_task(sensor_supervisor())
 
-	display.printstr_double(0, 0, 'HESTIA')
-	display.println(DISP_STAT_LN, f'OTA: {Config.ota_status}')
-	display.println(DISP_VERS_LN, f'v.{Config.VERSION}')
-
-	ip: str = ''
-
 	while True:
-		if ip != ws_svr.ip:
-			ip = ws_svr.ip
-			display.println(DISP_IP_LN, ip)
-
-		if display.needs_update:
-			display.show()
 		await asyncio.sleep(1)
 
 

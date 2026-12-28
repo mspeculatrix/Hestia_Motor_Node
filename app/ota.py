@@ -13,7 +13,7 @@ from binascii import hexlify
 
 import urequests
 
-from config import LED, Config
+from app.config import LED, Config
 
 REMOTE_DIR: str = f'{Config.OTA_SERVER_ADDR}/{Config.OTA_DIR}/'
 
